@@ -22,6 +22,12 @@ opens what your terminals mention in the file manager.
   file and folder paths written in it, newest first (paths the terminal
   wrapped are rejoined). Click one to open it.
 - **One spinner.** Every working agent shows the same braille spinner.
+- **Progress.** Long jobs show a progress bar at the right of the status bar
+  instead of taking a pane. Any terminal reports through its hc labels:
+  `hc label $HC_TERMINAL_ID progress=42 progress.name=build progress.detail="ETA 0:40"`
+  (`progress=?` for an unknown size, `progress=` to clear; an optional
+  `progress.at=<epoch seconds>` heartbeat hides a job whose reporter died).
+  Click it to jump to that terminal.
 
 ## Install
 

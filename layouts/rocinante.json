@@ -161,14 +161,33 @@
           "gap": 8
         },
         {
-          "id": "status",
-          "type": "block",
-          "content": {
-            "mod": "workspace-status"
-          },
+          "id": "status-row",
+          "type": "row",
           "size": {
             "px": 28
-          }
+          },
+          "children": [
+            {
+              "id": "status",
+              "type": "block",
+              "content": {
+                "mod": "workspace-status"
+              },
+              "size": {
+                "weight": 1
+              }
+            },
+            {
+              "id": "progress",
+              "type": "block",
+              "content": {
+                "mod": "rocinante-progress"
+              },
+              "size": {
+                "px": 440
+              }
+            }
+          ]
         }
       ],
       "resizable": false
