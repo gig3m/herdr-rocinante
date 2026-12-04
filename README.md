@@ -15,19 +15,19 @@ opens what your terminals mention in the file manager.
 - **Machines.** Click a machine header to collapse it to the bottom of the
   sidebar; drag headers to reorder; its `+` starts a new space there. Connected machines are neutral; connecting
   is yellow, unreachable is red.
+- **Sub-agent helpers.** Background `hc run` child terminals nest under their
+  parent agent in the sidebar (foldable per parent, with a default in
+  Settings → Look); click one to peek it.
 - **Needs attention.** Only agents that are working, waiting on you, or
   finished while you weren't looking. Empty means you're caught up.
-  `agent.next` walks this list.
-- **Open paths.** Right-click a terminal: "Open in file manager" lists the
-  file and folder paths written in it, newest first (paths the terminal
-  wrapped are rejoined). Click one to open it.
+  `agent.next` / `agent.select` walk this list. Blocked agents show a live
+  last-line preview with quick `↵` / `Esc` buttons, and the window title
+  carries live counts (`[2! · 1⚙]`) for Hyprland/Omarchy.
+- **Open paths & smart links.** Right-click a terminal: "Open in file manager"
+  lists the file and folder paths written in it, newest first. Ctrl-clicking
+  `localhost:PORT` in a remote machine's terminal rewrites it to that box's
+  Tailscale name; Ctrl-clicking a local folder opens it in the file manager.
 - **One spinner.** Every working agent shows the same braille spinner.
-- **Progress.** Long jobs show a progress bar at the right of the status bar
-  instead of taking a pane. Any terminal reports through its hc labels:
-  `hc label $HC_TERMINAL_ID progress=42 progress.name=build progress.detail="ETA 0:40"`
-  (`progress=?` for an unknown size, `progress=` to clear; an optional
-  `progress.at=<epoch seconds>` heartbeat hides a job whose reporter died).
-  Click it to jump to that terminal.
 
 ## Install
 
@@ -85,7 +85,9 @@ to the layout and overrides Omarchy's.
 
 ## What it costs
 
-- The terminal menu reads that terminal (`hc read`) once, when it opens.
+- The terminal menu reads the attached terminal view in-process via
+  `terminalRows()` (falling back to `hc read` only when detached), once, when
+  it opens.
 - The sidebar runs one `find` per project folder (again after 30 minutes or
   when a space moves) to look for its icon.
 - Spinners are native animations, not redraw timers.
@@ -101,9 +103,12 @@ network file browser).
 
 ## Herdr version
 
-Made for Herdr 0.1.10. `mods/rocinante-tabs` and `mods/rocinante-pane` are
-modified copies of Herdr's own `tabs` and `pane` mods (see NOTICE), so they
-won't pick up Herdr's later fixes to those until they're refreshed.
+Updated for Herdr 0.1.20. `mods/rocinante-tabs` and `mods/rocinante-pane` are
+modified copies of Herdr's own `tabs` and `pane` mods (see NOTICE), refreshed
+against 0.1.20 (`program_background`, git branch, zoomed pill, custom pane
+names, and program-following tab names). Settings → Look exposes Rocinante's
+own options (pane gaps, program header tint, unfocused pane dimming, and
+project icons).
 
 ## License
 

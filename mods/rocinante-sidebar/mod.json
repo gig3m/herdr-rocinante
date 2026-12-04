@@ -1,1 +1,10 @@
-{ "place": "none", "title": "Sidebar", "overlay": { "kind": "popup", "width": 230, "height": 240 } }
+{
+  "place": "none",
+  "title": "Sidebar",
+  "overlay": { "kind": "popup", "width": 230, "height": 240 },
+  "palette": [
+    { "title": "Rocinante: Pick machine", "command": "rocinante-sidebar.pick-machine", "group": "Rocinante", "words": "machine filter fleet" },
+    { "title": "Rocinante: Show all machines", "command": "rocinante-sidebar.all-machines", "group": "Rocinante", "words": "machine filter fleet" },
+    { "title": "Rocinante: Show this computer only", "command": "rocinante-sidebar.local-machine", "group": "Rocinante", "words": "machine filter local" }
+  ]
+}

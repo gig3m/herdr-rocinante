@@ -6,7 +6,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, machines, panes, focused, run, theme, shared, setShared, openOverlay, closeOverlay, props, layout, exec, home, appHome } from "herdr";
+import { spaces, agents, machines, panes, terminals, focused, run, theme, shared, setShared, openOverlay, closeOverlay, props, layout, layoutOptions, exec, home, appHome, checking, nextCommand } from "herdr";
 
 const ICONS = "mods/workspace-chrome";
 const PICK = "rocinante.machine"; // shared: "all" | "local" | a machine name
@@ -31,6 +31,7 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // Terminal titles lead with a status glyph ("✳ Fix login"); drop it.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+const RAW_ADDR = /^(?:[^/\s]+\/)?t(?=[0-9a-z]*\d)[0-9a-z]+$/;
 const key = (m) => m ?? "local";
 const label = (m) => m ?? "This computer";
 
@@ -47,12 +48,22 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-// What an agent is doing: its own title when it says something, else its tab or program.
-function work(a, tab) {
-  const title = clean(a.title);
+function isTelling(s, a, prog) {
+  if (!s) return false;
+  if (s === prog || s === a.address || RAW_ADDR.test(s)) return false;
+  if (/^[~/]/.test(s) || s.includes("@")) return false;
+  return true;
+}
+
+// What an agent is doing: OSC 7501 report.msg (Antigravity, etc.), else its
+// own terminal title when meaningful, else custom pane/tab name or program.
+function work(a, tab, term) {
   const prog = a.program?.name;
-  const telling = title && title !== prog && !/^[~/]/.test(title) && !title.includes("@");
-  if (telling) return title;
+  const msg = clean(term?.report?.msg);
+  if (isTelling(msg, a, prog)) return msg;
+  const title = clean(a.title);
+  if (isTelling(title, a, prog)) return title;
+  if (a.pane_name) return a.pane_name;
   if (tab?.named) return tab.name;
   return prog || tab?.name || a.address;
 }
@@ -126,16 +137,33 @@ export default class RocinanteSidebar extends View {
     this.spaceDrag = null; // { from, over, machine } while a space row is held
     // Tabs whose row shows the agent's own title instead of the tab's name.
     this.flipped = new Set(JSON.parse(localStorage.getItem("flipped") ?? "[]"));
+    // Per-parent fold state for background sub-agent helpers.
+    this.helperFolds = JSON.parse(localStorage.getItem("helper.folds") ?? "{}");
     // place ("machine\u0000folder") -> { file: path under the app home or null, at }
     // place -> { file, root (repo found there), at (looked), used (last shown) }
     this.art = JSON.parse(localStorage.getItem("art.v7") ?? "{}");
     this.looking = new Set();
     this.overrides = [];
+    if (checking()) return;
     cx.spawn(async (cx) => {
       await this.listOverrides();
       await this.prune();
       this.findArt(cx);
       cx.notify();
+    });
+    cx.spawn(async (cx) => {
+      while (true) {
+        const cmd = await nextCommand();
+        if (cmd === "pick-machine") {
+          openOverlay({ mod: "rocinante-sidebar", kind: "popup", width: 230, height: 240, props: { machineMenu: true } });
+        } else if (cmd === "all-machines") {
+          setShared(PICK, "all");
+          cx.notify();
+        } else if (cmd === "local-machine") {
+          setShared(PICK, "local");
+          cx.notify();
+        }
+      }
     });
     cx.timer.every(60000, (cx) => cx.spawn(async (cx) => { await this.listOverrides(); cx.notify(); }));
     cx.timer.every(3600000, (cx) => cx.spawn(async () => { await this.prune(); }));
@@ -277,8 +305,8 @@ export default class RocinanteSidebar extends View {
   // An agent's name on its row: the tab's name when someone named it, else what
   // the agent calls its work. A right-click on the name flips a named tab's row
   // to the agent's own title and back; a left click selects, like the rest of the row.
-  agentName(t, a, tab, color) {
-    const own = work({ ...a }, { ...tab, named: false });
+  agentName(t, a, tab, term, color) {
+    const own = work(a, { ...tab, named: false }, term);
     const flips = tab?.named && tab.name !== own;
     const showOwn = !tab?.named || this.flipped.has(tab.id);
     return div()
@@ -298,6 +326,45 @@ export default class RocinanteSidebar extends View {
   toggle(id, now) {
     this.open[id] = !now;
     localStorage.setItem("open", JSON.stringify(this.open));
+  }
+
+  toggleHelpers(parentAddr, folded) {
+    this.helperFolds[parentAddr] = !folded;
+    localStorage.setItem("helper.folds", JSON.stringify(this.helperFolds));
+  }
+
+  helperBadge(t, parentAddr, count, folded) {
+    return h_flex()
+      .id(`hfold-${parentAddr}`)
+      .flex_none().px(5).h(17).gap(2).items_center().rounded(5)
+      .bg(t.raised).text_size(10.5).font_semibold().text_color(t.muted)
+      .hover((x) => x.bg(t.hover).text_color(t.foreground))
+      .tooltip(`${folded ? "Show" : "Hide"} ${count} helper${count === 1 ? "" : "s"}`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleHelpers(parentAddr, folded); cx.notify(); })
+      .child(svg(`${ICONS}/chevron-${folded ? "right" : "down"}.svg`).size(10))
+      .child(String(count));
+  }
+
+  helperRows(t, parentAddr, helpersByParent, indent) {
+    const kids = helpersByParent.get(parentAddr) ?? [];
+    if (!kids.length) return [];
+    const folded = this.helperFolds[parentAddr] ?? (layoutOptions().helpers === "folded");
+    if (folded) return [];
+    return kids.map((h) => {
+      const name = h.name || h.template || h.program?.name || h.address;
+      return h_flex()
+        .id(`hlp-${h.address}`)
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.drag = null; this.spaceDrag = null; })
+        .h(24).pl(indent).pr(8).gap(7).items_center().flex_none().rounded(7)
+        .text_size(11.5)
+        .hover((x) => x.bg(t.hover))
+        .tooltip(`Peek helper ${name}`)
+        .on_click((_e, cx) => { cx.stop_propagation(); run("terminal.peek", { terminal: h.address }); })
+        .child(icon(h.program, 12, t.dim) ?? svg(`${ICONS}/terminal.svg`).size(12).flex_none().text_color(t.dim))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(name))
+        .child(this.status(t, h.status));
+    });
   }
 
   // ---- the machine picker -------------------------------------------------
@@ -370,11 +437,13 @@ export default class RocinanteSidebar extends View {
   // ---- rows ---------------------------------------------------------------
 
   tile(t, s, size = 22) {
-    const where = this.place(s, panes());
-    const entry = this.art?.[where];
-    if (entry) entry.used = Date.now();
-    const art = this.override(where ?? "", entry?.root) ?? entry?.file;
-    if (art) return div().size(size).flex_none().rounded(6).overflow_hidden().child(image(art).size(size));
+    if (layoutOptions().project_icons !== false) {
+      const where = this.place(s, panes());
+      const entry = this.art?.[where];
+      if (entry) entry.used = Date.now();
+      const art = this.override(where ?? "", entry?.root) ?? entry?.file;
+      if (art) return div().size(size).flex_none().rounded(6).overflow_hidden().child(image(art).size(size));
+    }
     const color = (shared("space.colors") ?? {})[s.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     return h_flex().size(size).flex_none().rounded(6).bg(fill).items_center().justify_center()
@@ -384,11 +453,13 @@ export default class RocinanteSidebar extends View {
 
   // The space: tile, bold name, and on the right its most urgent state.
   // One agent: that agent's work on a second line. More: a chevron to open it.
-  spaceRow(t, s, mine, open, now, grouped = false) {
+  spaceRow(t, s, mine, open, now, helpersByParent, termByAddr, grouped = false) {
     const one = mine.length === 1 ? mine[0] : null;
     const tab = one && s.tabs.find((x) => x.id === one.tab);
     const many = mine.length > 1 || s.tabs.length > 1;
-    const since = tab?.working_since;
+    const since = one ? (one.since ?? (one.status === "working" ? tab?.working_since : null)) : null;
+    const oneKids = one && !open ? (helpersByParent.get(one.address) ?? []) : [];
+    const oneFolded = one ? (this.helperFolds[one.address] ?? (layoutOptions().helpers === "folded")) : true;
     const head = h_flex().gap(9).items_center()
       .child(this.tile(t, s))
       .child(div().flex_1().min_w(0).truncate().text_size(14).font_bold().text_color(t.foreground).child(s.name))
@@ -404,9 +475,11 @@ export default class RocinanteSidebar extends View {
       .pl(31).gap(7).items_center().text_size(12.5)
       .on_click((_e, cx) => { cx.stop_propagation(); this.spaceDrag = null; run("pane.focus", { pane: one.pane }); })
       .child(icon(one.program, 14, t.muted) ?? div())
-      .child(this.agentName(t, one, tab, one.status === "idle" ? t.muted : t.foreground))
-      .when(one.status === "working" && Boolean(since), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - since))))
+      .child(this.agentName(t, one, tab, termByAddr.get(one.address), one.status === "idle" ? t.muted : t.foreground))
+      .when(oneKids.length > 0, (el) => el.child(this.helperBadge(t, one.address, oneKids.length, oneFolded)))
+      .when(one.status !== "idle" && Boolean(since), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - since))))
       .child(this.status(t, one.status) ?? div());
+    const childHelpers = one && !open ? this.helperRows(t, one.address, helpersByParent, 44) : [];
     return v_flex()
       .id(`space-${s.id}`)
       .px(8).py(one ? 7 : 0).gap(4)
@@ -418,7 +491,8 @@ export default class RocinanteSidebar extends View {
       .on_mouse_down("left", () => { this.drag = null; this.spaceDrag = { from: s.id, over: s.id, machine: s.machine ?? null }; })
       .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: s.id } } }))
       .child(head)
-      .when(Boolean(one), (el) => el.child(line));
+      .when(Boolean(one), (el) => el.child(line))
+      .when(childHelpers.length > 0, (el) => el.children(childHelpers));
   }
 
   // The row being looked at inside an open space: a thin accent bar, not a fill.
@@ -455,11 +529,14 @@ export default class RocinanteSidebar extends View {
 
   // Under an open space: each tab, and under it its agents. A tab with one
   // agent folds into one line ("tab · what the agent is doing").
-  tabRows(t, s, mine, now) {
+  tabRows(t, s, mine, now, helpersByParent, termByAddr) {
     return s.tabs.flatMap((tab) => {
       const here = mine.filter((a) => a.tab === tab.id);
       const name = tab.named ? tab.name : `Tab ${tab.name}`;
       const single = here.length === 1 ? here[0] : null;
+      const singleSince = single ? (single.since ?? (single.status === "working" ? tab.working_since : null)) : null;
+      const singleKids = single ? (helpersByParent.get(single.address) ?? []) : [];
+      const singleFolded = single ? (this.helperFolds[single.address] ?? (layoutOptions().helpers === "folded")) : true;
       const tabRow = h_flex()
         .id(`tab-${tab.id}`)
         .on_mouse_down("left", () => { this.drag = null; this.spaceDrag = null; })
@@ -471,23 +548,32 @@ export default class RocinanteSidebar extends View {
         .on_click(() => single ? run("pane.focus", { pane: single.pane }) : run("tab.select", { id: tab.id }))
         .child(single ? (icon(single.program, 14, t.muted) ?? div().size(14)) : svg(`${ICONS}/terminal.svg`).size(13).flex_none().text_color(t.dim))
         .child(single
-          ? this.agentName(t, single, tab, single.status === "idle" ? t.muted : t.foreground)
+          ? this.agentName(t, single, tab, termByAddr.get(single.address), single.status === "idle" ? t.muted : t.foreground)
           : div().flex_1().min_w(0).truncate().text_color(t.foreground).child(name))
-        .when(Boolean(single) && single.status === "working" && Boolean(tab.working_since), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - tab.working_since))))
+        .when(singleKids.length > 0, (el) => el.child(this.helperBadge(t, single.address, singleKids.length, singleFolded)))
+        .when(Boolean(single) && single.status !== "idle" && Boolean(singleSince), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - singleSince))))
         .child((single ? this.status(t, single.status) : this.status(t, tab.status)) ?? div());
-      if (single || !here.length) return [tabRow];
-      return [tabRow, ...here.map((a) => h_flex()
-        .id(`ag-${a.address}`)
-        .on_mouse_down("left", () => { this.drag = null; this.spaceDrag = null; })
-        .relative()
-        .h(26).pl(61).pr(8).gap(8).items_center().flex_none().rounded(7)
-        .text_size(12.5)
-        .when(a.focused, (el) => el.child(this.marker(t)))
-        .hover((x) => x.bg(t.hover))
-        .on_click(() => run("pane.focus", { pane: a.pane }))
-        .child(icon(a.program, 14, t.muted) ?? div().size(14))
-        .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" ? t.muted : t.foreground).child(work(a, tab)))
-        .child(this.status(t, a.status) ?? div()))];
+      if (single) return [tabRow, ...this.helperRows(t, single.address, helpersByParent, 56)];
+      if (!here.length) return [tabRow];
+      return [tabRow, ...here.flatMap((a) => {
+        const kids = helpersByParent.get(a.address) ?? [];
+        const folded = this.helperFolds[a.address] ?? (layoutOptions().helpers === "folded");
+        const row = h_flex()
+          .id(`ag-${a.address}`)
+          .on_mouse_down("left", () => { this.drag = null; this.spaceDrag = null; })
+          .relative()
+          .h(26).pl(61).pr(8).gap(8).items_center().flex_none().rounded(7)
+          .text_size(12.5)
+          .when(a.focused, (el) => el.child(this.marker(t)))
+          .hover((x) => x.bg(t.hover))
+          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .child(icon(a.program, 14, t.muted) ?? div().size(14))
+          .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" ? t.muted : t.foreground).child(work(a, tab, termByAddr.get(a.address))))
+          .when(kids.length > 0, (el) => el.child(this.helperBadge(t, a.address, kids.length, folded)))
+          .when(a.status !== "idle" && Boolean(a.since), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - a.since))))
+          .child(this.status(t, a.status) ?? div());
+        return [row, ...this.helperRows(t, a.address, helpersByParent, 76)];
+      })];
     });
   }
 
@@ -603,6 +689,16 @@ export default class RocinanteSidebar extends View {
     const sp = spaces();
     this.colors(sp);
     const ag = agents();
+    const paneTerminals = new Set(panes().map((p) => p.terminal).filter(Boolean));
+    const allTerms = terminals();
+    const termByAddr = new Map(allTerms.map((x) => [x.address, x]));
+    const helpersByParent = new Map();
+    for (const term of allTerms) {
+      if (!term.parent || term.state !== "live" || paneTerminals.has(term.address)) continue;
+      const list = helpersByParent.get(term.parent) ?? [];
+      list.push(term);
+      helpersByParent.set(term.parent, list);
+    }
     const now = Date.now();
     const pick = shared(PICK) ?? "all";
     const state = Object.fromEntries(machines().map((m) => [key(m.name), m.layout]));
@@ -621,14 +717,14 @@ export default class RocinanteSidebar extends View {
         const sa = ag.filter((a) => a.space === s.id);
         const many = sa.length > 1 || s.tabs.length > 1;
         const open = many && (this.open[s.id] ?? s.active);
-        if (!open) return [this.spaceDropTarget(this.spaceRow(t, s, sa, open, now), t, s)];
+        if (!open) return [this.spaceDropTarget(this.spaceRow(t, s, sa, open, now, helpersByParent, termByAddr), t, s)];
         // An open space and its rows are one card, one highlight for the group.
         return [this.spaceDropTarget(v_flex()
           .id(`card-${s.id}`)
           .flex_none().rounded(9).pb(4).gap(1)
           .when(s.active, (el) => el.bg(t.selected))
-          .child(this.spaceRow(t, s, sa, open, now, true))
-          .children(this.tabRows(t, s, sa, now)), t, s)];
+          .child(this.spaceRow(t, s, sa, open, now, helpersByParent, termByAddr, true))
+          .children(this.tabRows(t, s, sa, now, helpersByParent, termByAddr)), t, s)];
       });
       if (rows.length) return rows;
       return [h_flex()

@@ -2,7 +2,164 @@
   "id": "root",
   "cloned_from": {
     "name": "main",
-    "version": "0.1.10"
+    "version": "0.1.20"
+  },
+  "options": {
+    "pane_gaps": {
+      "kind": "choice",
+      "label": "Pane gaps",
+      "description": "Space between panes and around the work area.",
+      "default": "8",
+      "choices": [
+        {
+          "value": "0",
+          "label": "Off"
+        },
+        {
+          "value": "4",
+          "label": "4"
+        },
+        {
+          "value": "8",
+          "label": "8"
+        },
+        {
+          "value": "12",
+          "label": "12"
+        }
+      ],
+      "set": {
+        "0": {
+          "work-body": {
+            "padding": 0,
+            "gap": 0,
+            "divider": {
+              "width": 1,
+              "color": "border"
+            }
+          },
+          "work-bottom": {
+            "hidden": true
+          },
+          "main": {
+            "background": "border",
+            "content": {
+              "pane": {
+                "gap": 1,
+                "border": {
+                  "width": 1,
+                  "color": "background"
+                },
+                "corners": null
+              }
+            }
+          },
+          "panel": {
+            "corners": null
+          }
+        },
+        "4": {
+          "work-body": {
+            "padding": [
+              0,
+              4
+            ],
+            "gap": 4
+          },
+          "work-bottom": {
+            "size": {
+              "px": 4
+            }
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 4
+              }
+            }
+          }
+        },
+        "12": {
+          "work-body": {
+            "padding": [
+              0,
+              12
+            ],
+            "gap": 12
+          },
+          "work-bottom": {
+            "size": {
+              "px": 12
+            }
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 12
+              }
+            }
+          }
+        }
+      }
+    },
+    "program_header": {
+      "kind": "switch",
+      "label": "Program color in pane headers",
+      "description": "Let full-screen programs carry their background color into the pane header.",
+      "default": true,
+      "set": {
+        "off": {
+          "main": {
+            "content": {
+              "pane": {
+                "header": {
+                  "program_background": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dim_inactive": {
+      "kind": "switch",
+      "label": "Fade unfocused panes",
+      "description": "Softly dim split panes that don't have the keyboard.",
+      "default": true,
+      "set": {
+        "off": {
+          "main": {
+            "content": {
+              "pane": {
+                "veil": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "project_icons": {
+      "kind": "switch",
+      "label": "Project icons",
+      "description": "Show each repo's own icon in the sidebar instead of colored letter tiles.",
+      "default": true
+    },
+    "helpers": {
+      "kind": "choice",
+      "label": "Sub-agent helpers",
+      "description": "How an agent's background helpers start in the sidebar. Your own folds are kept.",
+      "default": "show",
+      "choices": [
+        {
+          "value": "show",
+          "label": "Show"
+        },
+        {
+          "value": "folded",
+          "label": "Folded"
+        }
+      ]
+    }
   },
   "type": "row",
   "children": [
@@ -86,7 +243,7 @@
             "mod": "rocinante-tabs"
           },
           "size": {
-            "px": 42
+            "px": 46
           },
           "window_drag": true
         },
@@ -97,6 +254,7 @@
             {
               "id": "main",
               "type": "block",
+              "background": "chrome",
               "content": {
                 "tab": "active",
                 "pane": {
@@ -104,6 +262,7 @@
                     "content": {
                       "mod": "rocinante-pane"
                     },
+                    "program_background": true,
                     "reveal": "always",
                     "height": 30,
                     "position": "top"
@@ -117,7 +276,17 @@
                     "width": 1,
                     "color": "accent"
                   },
-                  "radius": 10,
+                  "focus_lone": false,
+                  "veil": 0.15,
+                  "corners": {
+                    "radii": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "outside": "chrome"
+                  },
                   "gap": 8,
                   "lone": true
                 }
@@ -126,6 +295,16 @@
             {
               "id": "panel",
               "type": "column",
+              "background": "background",
+              "corners": {
+                "radii": [
+                  10,
+                  10,
+                  10,
+                  10
+                ],
+                "outside": "chrome"
+              },
               "children": [
                 {
                   "id": "panel-body",
@@ -135,14 +314,20 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "files"
+                        "mod": "files",
+                        "props": {
+                          "bare": true
+                        }
                       }
                     },
                     {
                       "id": "changes",
                       "type": "block",
                       "content": {
-                        "mod": "changes"
+                        "mod": "changes",
+                        "props": {
+                          "bare": true
+                        }
                       }
                     }
                   ],
@@ -157,43 +342,25 @@
               "hidden": true
             }
           ],
-          "padding": 8,
+          "padding": [
+            0,
+            8
+          ],
           "gap": 8
         },
         {
-          "id": "status-row",
+          "id": "work-bottom",
           "type": "row",
           "size": {
-            "px": 28
+            "px": 8
           },
-          "children": [
-            {
-              "id": "status",
-              "type": "block",
-              "content": {
-                "mod": "workspace-status"
-              },
-              "size": {
-                "weight": 1
-              }
-            },
-            {
-              "id": "progress",
-              "type": "block",
-              "content": {
-                "mod": "rocinante-progress"
-              },
-              "size": {
-                "px": 440
-              }
-            }
-          ]
+          "children": []
         }
       ],
       "resizable": false
     }
   ],
-  "background": "canvas",
+  "background": "chrome",
   "terminal_padding": [
     14,
     12
@@ -207,5 +374,8 @@
     12,
     16
   ],
-  "terminal_menu": "rocinante-paths"
+  "terminal_menu": "rocinante-paths",
+  "link_handlers": [
+    "rocinante-links"
+  ]
 }

@@ -1,0 +1,14 @@
+{
+  "place": "none",
+  "title": "Rocinante links",
+  "link_handlers": [
+    {
+      "kind": "url",
+      "pattern": "^https?://(?:localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0)(?::\\d+)?(?:/|$)"
+    },
+    {
+      "kind": "file",
+      "pattern": "."
+    }
+  ]
+}

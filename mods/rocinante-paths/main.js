@@ -9,12 +9,41 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, terminals, hc, home } from "herdr";
+import { run, props, closeOverlay, theme, terminals, terminalRows, hc, home } from "herdr";
 import { candidates, existing, openInFileManager, shorten } from "./paths.js";
 
 const ICONS = "mods/workspace-chrome";
 const MAX_PATHS = 8;
 const HISTORY = 300; // lines above the screen to look through
+const ROW_CHUNK = 128; // terminalRows() cap per call
+
+// Read the last HISTORY rows directly from the attached terminal view,
+// rejoining soft-wrapped rows using the grid's own `wrapped` flag.
+// Returns null if the terminal has no attached view (caller falls back to hc read).
+function readAttachedText(addr) {
+  const probe = terminalRows(addr, 0, 1);
+  if (!probe) return null;
+  const total = probe.total ?? 0;
+  if (total <= 0) return "";
+  const start = Math.max(0, total - HISTORY);
+  const lines = [];
+  let current = "";
+  for (let from = start; from < total; from += ROW_CHUNK) {
+    const chunk = terminalRows(addr, from, Math.min(ROW_CHUNK, total - from));
+    if (!chunk?.rows) break;
+    for (const row of chunk.rows) {
+      const text = (row.cells ?? []).map((c) => (c.text === "" ? " " : c.text)).join("");
+      if (row.wrapped) {
+        current += text;
+      } else {
+        lines.push((current + text).trimEnd());
+        current = "";
+      }
+    }
+  }
+  if (current) lines.push(current.trimEnd());
+  return lines.join("\n");
+}
 
 export default class RocinantePaths extends View {
   init(_props, cx) {
@@ -31,9 +60,13 @@ export default class RocinantePaths extends View {
           cx.notify();
           return;
         }
-        const r = await hc(["read", addr, "--lines", String(HISTORY)]);
+        let text = readAttachedText(addr);
+        if (text === null) {
+          const r = await hc(["read", addr, "--lines", String(HISTORY)]);
+          text = r.stdout ?? "";
+        }
         const h = home();
-        const list = candidates(r.stdout ?? "", h).slice(0, 60);
+        const list = candidates(text, h).slice(0, 60);
         const ok = await existing(list);
         const seen = new Set();
         this.paths = list.filter((p) => ok.has(p))
