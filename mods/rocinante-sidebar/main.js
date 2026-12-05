@@ -482,10 +482,12 @@ export default class RocinanteSidebar extends View {
     const childHelpers = one && !open ? this.helperRows(t, one.address, helpersByParent, 44) : [];
     return v_flex()
       .id(`space-${s.id}`)
+      .relative()
       .px(8).py(one ? 7 : 0).gap(4)
       .when(!one, (el) => el.h(38).justify_center())
       .flex_none().rounded(8)
-      .when(s.active && !grouped, (el) => el.bg(t.selected))
+      .when(s.active && !grouped, (el) => el.bg(t.accent + "22")
+        .child(div().absolute().left(0).top(5).bottom(5).w(3).rounded_r(2).bg(t.accent)))
       .when(!s.active, (el) => el.hover((x) => x.bg(t.hover)))
       .on_click(() => run("space.select", { id: s.id }))
       .on_mouse_down("left", () => { this.drag = null; this.spaceDrag = { from: s.id, over: s.id, machine: s.machine ?? null }; })
@@ -598,14 +600,14 @@ export default class RocinanteSidebar extends View {
     localStorage.setItem("machine.order", JSON.stringify(list));
   }
 
-  // Connected machines are neutral; only a problem gets color: yellow while
-  // connecting, red when unreachable, on a tint of the same color. Click to collapse it to the bottom
-  // (or open it again); drag it onto another header to reorder.
+  // Connected open headers are quiet (no filled pill) so they never compete with
+  // the active space; collapsed headers sit as subtle bordered chips at the bottom;
+  // only a problem gets color (yellow connecting, red unreachable).
   machineHead(t, k, state, folded, info) {
     const m = k === "local" ? null : k;
     const problem = state === "unavailable" || state === "loading";
-    const color = state === "unavailable" ? PROBLEM.red : state === "loading" ? PROBLEM.yellow : t.muted;
-    const band = problem ? color + "1f" : t.raised;
+    const color = state === "unavailable" ? PROBLEM.red : state === "loading" ? PROBLEM.yellow : t.dim;
+    const band = problem ? color + "1f" : folded ? t.surface : null;
     const bandHover = problem ? color + "33" : t.hover;
     const d = this.drag;
     const target = d && d.over === k && d.from !== k;
@@ -613,9 +615,11 @@ export default class RocinanteSidebar extends View {
     return h_flex()
       .id(`machine-${k}`)
       .relative()
-      .h(26).mt(folded ? 4 : 12).mb(folded ? 0 : 6).px(8).gap(7).items_center().flex_none().rounded(7)
-      .bg(band)
-      .hover((x) => x.bg(bandHover))
+      .h(26).mt(folded ? 4 : 12).mb(folded ? 0 : 4).px(8).gap(7).items_center().flex_none().rounded(7)
+      .when(Boolean(band), (el) => el.bg(band))
+      .when(folded && !problem, (el) => el.border(1).border_color(t.border))
+      .when(!folded && !problem, (el) => el.border_b(1).border_color(t.border).rounded(0))
+      .hover((x) => x.bg(bandHover).border_color(bandHover).rounded(7))
       .when(d?.from === k && d.over !== k, (el) => el.opacity(0.5))
       .text_size(11).font_semibold().text_color(color)
       .tooltip(state === "unavailable" ? "Not reachable" : state === "loading" ? "Connecting" : "Connected")
@@ -660,9 +664,11 @@ export default class RocinanteSidebar extends View {
   compact(t, s) {
     return h_flex()
       .id(`space-${s.id}`)
+      .relative()
       .h(34).flex_none().justify_center().items_center().rounded(8)
-      .when(s.active, (el) => el.bg(t.selected))
-      .hover((x) => x.bg(t.hover))
+      .when(s.active, (el) => el.bg(t.accent + "26")
+        .child(div().absolute().left(0).top(6).bottom(6).w(3).rounded_r(2).bg(t.accent)))
+      .when(!s.active, (el) => el.hover((x) => x.bg(t.hover)))
       .on_click(() => run("space.select", { id: s.id }))
       .child(div().relative().child(this.tile(t, s, 24))
         .when(Boolean(s.status) && s.status !== "idle", (el) => el.child(div().absolute().right(-3).top(-3).size(8).rounded(4).bg(t[s.status] ?? t.dim))));
@@ -721,10 +727,12 @@ export default class RocinanteSidebar extends View {
         // An open space and its rows are one card, one highlight for the group.
         return [this.spaceDropTarget(v_flex()
           .id(`card-${s.id}`)
+          .relative()
           .flex_none().rounded(9).pb(4).gap(1)
-          .when(s.active, (el) => el.bg(t.selected))
+          .when(s.active, (el) => el.bg(t.accent + "22"))
           .child(this.spaceRow(t, s, sa, open, now, helpersByParent, termByAddr, true))
-          .children(this.tabRows(t, s, sa, now, helpersByParent, termByAddr)), t, s)];
+          .children(this.tabRows(t, s, sa, now, helpersByParent, termByAddr))
+          .when(s.active, (el) => el.child(div().absolute().left(0).top(6).bottom(6).w(3).rounded_r(2).bg(t.accent))), t, s)];
       });
       if (rows.length) return rows;
       return [h_flex()
