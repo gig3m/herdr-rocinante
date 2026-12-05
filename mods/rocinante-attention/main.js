@@ -264,18 +264,17 @@ export default class RocinanteAttention extends View {
       const snippet = effStatus !== "working" ? terminalSnippet(a.address, 2) : null;
       const attached = snippet !== null;
       const snippetText = snippet?.length ? snippet.join("  ") : null;
-      const accent = effStatus === "blocked" ? t.blocked : effStatus === "done" ? t.done : null;
-      const tint = effStatus === "blocked" ? t.blocked + "1a" : effStatus === "done" ? t.done + "14" : null;
+      const bar = a.focused ? t.accent : effStatus === "blocked" ? t.blocked : null;
+      const fill = a.focused ? t.accent + "22" : effStatus === "blocked" ? t.blocked + "1a" : null;
       const stamp = a.since ?? a.seq;
 
       return h_flex()
         .id(`hit-${a.address}`)
         .relative().flex_none().rounded(8).overflow_hidden()
-        .when(a.focused, (el) => el.bg(t.selected))
-        .when(!a.focused && Boolean(tint), (el) => el.bg(tint))
+        .when(Boolean(fill), (el) => el.bg(fill))
         .when(!a.focused, (el) => el.hover((x) => x.bg(t.hover)))
         .on_click(() => run("agent.focus", { terminal: a.address }))
-        .when(Boolean(accent), (el) => el.child(div().w(3).self_stretch().flex_none().bg(accent)))
+        .when(Boolean(bar), (el) => el.child(div().absolute().left(0).top(5).bottom(5).w(3).rounded_r(2).bg(bar)))
         .child(v_flex().flex_1().min_w(0).px(8).py(6).gap(3)
           .child(h_flex().gap(8).items_center()
             .child(icon(a.program, 15, effStatus === "working" ? t.muted : t.foreground) ?? div().size(15))
