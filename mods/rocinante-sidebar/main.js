@@ -454,11 +454,11 @@ export default class RocinanteSidebar extends View {
   // The space: tile, bold name, and on the right its most urgent state.
   // One agent: that agent's work on a second line. More: a chevron to open it.
   spaceRow(t, s, mine, open, now, helpersByParent, termByAddr, grouped = false) {
-    const one = mine.length === 1 ? mine[0] : null;
+    const one = !open && mine.length === 1 ? mine[0] : null;
     const tab = one && s.tabs.find((x) => x.id === one.tab);
     const many = mine.length > 1 || s.tabs.length > 1;
     const since = one ? (one.since ?? (one.status === "working" ? tab?.working_since : null)) : null;
-    const oneKids = one && !open ? (helpersByParent.get(one.address) ?? []) : [];
+    const oneKids = one ? (helpersByParent.get(one.address) ?? []) : [];
     const oneFolded = one ? (this.helperFolds[one.address] ?? (layoutOptions().helpers === "folded")) : true;
     const head = h_flex().gap(9).items_center()
       .child(this.tile(t, s))
@@ -479,7 +479,7 @@ export default class RocinanteSidebar extends View {
       .when(oneKids.length > 0, (el) => el.child(this.helperBadge(t, one.address, oneKids.length, oneFolded)))
       .when(one.status !== "idle" && Boolean(since), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - since))))
       .child(this.status(t, one.status) ?? div());
-    const childHelpers = one && !open ? this.helperRows(t, one.address, helpersByParent, 44) : [];
+    const childHelpers = one ? this.helperRows(t, one.address, helpersByParent, 44) : [];
     return v_flex()
       .id(`space-${s.id}`)
       .relative()
