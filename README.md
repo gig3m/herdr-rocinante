@@ -10,7 +10,8 @@ opens what your terminals mention in the file manager.
   machines or one. Each space shows its project's own icon when it has one
   (favicon, app icon, browser-extension icon, inline SVG favicon), otherwise a
   colored letter tile. A space with one agent shows that agent's work on a
-  second line; a space with more opens into its tabs and agents.
+  second line; a space with multiple agents stays open when you switch spaces
+  unless you fold it with the chevron.
 - **Reorder.** Drag a space onto another in its machine.
 - **Machines.** Click a machine header to collapse it to the bottom of the
   sidebar; drag headers to reorder; its `+` starts a new space there. Connected machines are neutral; connecting

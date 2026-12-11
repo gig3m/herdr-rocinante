@@ -29,7 +29,9 @@ Left to right:
      space's color with its initial in white bold) and the name in 14 px bold.
      A space with one agent has a second line: the agent's program icon, its
      name, working time (`<1m`, `4m`, `2h`) and status. A space with more
-     agents or tabs has a chevron; open, its tabs follow (28 px, indented 39),
+     agents or tabs has a chevron. By default it opens when selected or when
+     it has multiple agents. A manual choice overrides that default.
+     When open, its tabs follow (28 px, indented 39),
      and a tab with several agents lists them (26 px, indented 61). The
      selected open space and its rows share one `selected` card (radius 9);
      the row in view inside it gets a 2 px `accent` bar at its left instead of

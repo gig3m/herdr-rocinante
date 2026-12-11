@@ -1,7 +1,7 @@
 // One sidebar for spaces and their agents.
 // A machine picker (all machines, or one) sits at the top. Under each machine
 // its spaces, each a bold row with a colored tile. A space with exactly one
-// agent shows that agent's work on a second line; a space with more can be
+// agent shows that agent's work on a second line; a space with more stays
 // expanded into its tabs and their agents.
 
 import { View, div, svg, image } from "gpui-kit";
@@ -127,7 +127,7 @@ function hash(text) {
 export default class RocinanteSidebar extends View {
   init(_props, cx) {
     if (props()?.machineMenu) return;
-    // Spaces the person opened or closed; the rest follow the default (open while shown).
+    // Spaces the person opened or closed; other spaces use the default below.
     this.open = JSON.parse(localStorage.getItem("open") ?? "{}");
     // Machine order (dragged by the person) and collapsed machines, in the order
     // they were collapsed: the newest sinks to the very bottom.
@@ -722,7 +722,7 @@ export default class RocinanteSidebar extends View {
       const rows = mine.flatMap((s) => {
         const sa = ag.filter((a) => a.space === s.id);
         const many = sa.length > 1 || s.tabs.length > 1;
-        const open = many && (this.open[s.id] ?? s.active);
+        const open = many && (this.open[s.id] ?? (s.active || sa.length > 1));
         if (!open) return [this.spaceDropTarget(this.spaceRow(t, s, sa, open, now, helpersByParent, termByAddr), t, s)];
         // An open space and its rows are one card, one highlight for the group.
         return [this.spaceDropTarget(v_flex()
