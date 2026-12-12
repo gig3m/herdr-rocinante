@@ -5,6 +5,7 @@
 // live 1-2 line terminalRows() context snippet, color-codes cards by state,
 // and updates the window title for Hyprland/Omarchy.
 
+import { needsInput, waitingPanes, taskTitle } from "./attention.js";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, spaces, panes, terminals, machines, run, theme, setAgentOrder, layout, terminalRows, setWindowTitle, checking } from "herdr";
@@ -54,7 +55,7 @@ function work(a, tab, term) {
   const msg = clean(term?.report?.msg);
   const prog = a.program?.name;
   if (isTelling(msg, a, prog)) return msg;
-  const title = clean(a.title);
+  const title = clean(taskTitle(a));
   if (isTelling(title, a, prog)) return title;
   if (a.pane_name) return a.pane_name;
   if (tab?.named) return tab.name;
@@ -92,6 +93,7 @@ function loadJson(key, fallback) {
 export default class RocinanteAttention extends View {
   init(_props, cx) {
     this.lastTitle = undefined;
+    this.waitSince = new Map();
     // T3-style Settle state: finished agents stay in Needs Attention until
     // explicitly settled, even after you glance at their pane (Herdr -> idle).
     this.unsettled = loadJson("unsettled", {}); // address -> stamp (since || seq)
@@ -208,7 +210,29 @@ export default class RocinanteAttention extends View {
     const tabs = new Map(sp.flatMap((s) => s.tabs.map((tab) => [tab.id, { tab, space: s }])));
     const paneById = new Map(panes().map((p) => [p.pane, p]));
     const termByAddr = new Map(terminals().map((x) => [x.address, x]));
-    const allAgents = agents();
+    const waits = waitingPanes([...termByAddr.values()], [...paneById.values()]);
+    const allAgents = agents().map(a => ({ ...a }));
+    const listed = new Set(allAgents.map(a => a.address));
+    for (const [address, owner] of waits) {
+      if (listed.has(address)) continue;
+      const term = termByAddr.get(address);
+      if (!term) continue;
+      allAgents.push({
+        address, tab: owner.tab, title: term.name || term.title, program: term.program,
+        status: "blocked", seq: 0, helper: address !== owner.terminal,
+      });
+    }
+    // A title-only transition has no status timestamp. Time it from observation.
+    const active = new Set();
+    for (const a of allAgents) {
+      if (!waits.has(a.address) && !needsInput(a)) continue;
+      active.add(a.address);
+      if (!this.waitSince.has(a.address)) this.waitSince.set(a.address,
+        (a.status === "blocked" && a.since) || Date.now());
+      a.status = "blocked";
+      a.since = this.waitSince.get(a.address);
+    }
+    for (const addr of this.waitSince.keys()) if (!active.has(addr)) this.waitSince.delete(addr);
     this.reconcile(allAgents);
 
     const list = allAgents
@@ -233,7 +257,7 @@ export default class RocinanteAttention extends View {
       return v_flex().size_full().min_h(0).bg(t.chrome).py(6).gap(2).items_center().overflow_y_scrollbar()
         .when(!list.length, (el) => el.child(svg(`${ICONS}/circle-check.svg`).size(16).mt(6).text_color(t.dim)))
         .children(list.map(({ a, effStatus }) => h_flex().id(`hit-${a.address}`).h(28).w_full().justify_center().items_center().rounded(7)
-          .hover((x) => x.bg(t.hover)).on_click(() => run("agent.focus", { terminal: a.address }))
+          .hover((x) => x.bg(t.hover)).on_click(() => run(a.helper ? "terminal.peek" : "agent.focus", { terminal: a.address }))
           .child(effStatus === "blocked"
             ? div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!")
             : this.status(t, effStatus))));
@@ -273,7 +297,7 @@ export default class RocinanteAttention extends View {
         .relative().flex_none().rounded(8).overflow_hidden()
         .when(Boolean(fill), (el) => el.bg(fill))
         .when(!a.focused, (el) => el.hover((x) => x.bg(t.hover)))
-        .on_click(() => run("agent.focus", { terminal: a.address }))
+        .on_click(() => run(a.helper ? "terminal.peek" : "agent.focus", { terminal: a.address }))
         .when(Boolean(bar), (el) => el.child(div().absolute().left(0).top(5).bottom(5).w(3).rounded_r(2).bg(bar)))
         .child(v_flex().flex_1().min_w(0).px(8).py(6).gap(3)
           .child(h_flex().gap(8).items_center()

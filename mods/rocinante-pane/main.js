@@ -5,6 +5,7 @@
 // When the layout enables program_background: true, alt-screen programs paint
 // their own background under this header and ink colors adapt for contrast.
 
+import { needsInput } from "./attention.js";
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
@@ -79,7 +80,7 @@ export default class Pane extends View {
     const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "shell";
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
-    const st = p.status;
+    const st = needsInput(p) ? "blocked" : p.status;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()

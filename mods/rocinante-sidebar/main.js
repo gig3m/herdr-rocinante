@@ -4,6 +4,7 @@
 // agent shows that agent's work on a second line; a space with more stays
 // expanded into its tabs and their agents.
 
+import { waitingPanes, taskTitle } from "./attention.js";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, machines, panes, terminals, focused, run, theme, shared, setShared, openOverlay, closeOverlay, props, layout, layoutOptions, exec, home, appHome, checking, nextCommand } from "herdr";
@@ -61,7 +62,7 @@ function work(a, tab, term) {
   const prog = a.program?.name;
   const msg = clean(term?.report?.msg);
   if (isTelling(msg, a, prog)) return msg;
-  const title = clean(a.title);
+  const title = clean(taskTitle(a));
   if (isTelling(title, a, prog)) return title;
   if (a.pane_name) return a.pane_name;
   if (tab?.named) return tab.name;
@@ -350,8 +351,8 @@ export default class RocinanteSidebar extends View {
     const kids = helpersByParent.get(parentAddr) ?? [];
     if (!kids.length) return [];
     const folded = this.helperFolds[parentAddr] ?? (layoutOptions().helpers === "folded");
-    if (folded) return [];
-    return kids.map((h) => {
+    // Never hide a waiting helper behind a fold. Leave the saved fold alone.
+    return kids.filter(h => !folded || h.status === "blocked").map((h) => {
       const name = h.name || h.template || h.program?.name || h.address;
       return h_flex()
         .id(`hlp-${h.address}`)
@@ -463,7 +464,7 @@ export default class RocinanteSidebar extends View {
     const head = h_flex().gap(9).items_center()
       .child(this.tile(t, s))
       .child(div().flex_1().min_w(0).truncate().text_size(14).font_bold().text_color(t.foreground).child(s.name))
-      .when(!one && Boolean(s.status), (el) => el.child(this.status(t, s.status)))
+      .when((!one || (s.status === "blocked" && one.status !== "blocked")) && Boolean(s.status), (el) => el.child(this.status(t, s.status)))
       .when(many, (el) => el.child(div()
         .id(`fold-${s.id}`)
         .flex_none().p(3).rounded(4).text_color(t.dim)
@@ -692,11 +693,19 @@ export default class RocinanteSidebar extends View {
   render() {
     const t = theme();
     if (props()?.machineMenu) return this.pickMenu(t);
-    const sp = spaces();
+    const allPanes = panes();
+    const paneTerminals = new Set(allPanes.map(p => p.terminal).filter(Boolean));
+    const terms = terminals();
+    const waits = waitingPanes(terms, allPanes);
+    const waitingTabs = new Set([...waits.values()].map(p => p.tab));
+    const mark = x => x.status === "blocked" ? x : { ...x, status: "blocked", since: null };
+    const sp = spaces().map(s => {
+      if (!s.tabs.some(tab => waitingTabs.has(tab.id))) return s;
+      return { ...mark(s), tabs: s.tabs.map(tab => waitingTabs.has(tab.id) ? mark(tab) : tab) };
+    });
     this.colors(sp);
-    const ag = agents();
-    const paneTerminals = new Set(panes().map((p) => p.terminal).filter(Boolean));
-    const allTerms = terminals();
+    const ag = agents().map(a => waits.has(a.address) ? mark(a) : a);
+    const allTerms = terms.map(t => waits.has(t.address) ? mark(t) : t);
     const termByAddr = new Map(allTerms.map((x) => [x.address, x]));
     const helpersByParent = new Map();
     for (const term of allTerms) {

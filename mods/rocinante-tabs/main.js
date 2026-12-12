@@ -1,3 +1,4 @@
+import { waitingPanes, taskTitle } from "./attention.js";
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, Scrollbar, ScrollHandle } from "gpui-base";
 import { spaces, panes, terminals, checking, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
@@ -18,7 +19,7 @@ function label(tab, lead, term) {
   if (!lead?.program?.agent) return base;
   const msg = clean(term?.report?.msg);
   if ((tab.name === prog || !tab.named) && msg && msg !== prog && !RAW_ADDR.test(msg)) return msg;
-  const live = clean(lead.title);
+  const live = clean(taskTitle(lead));
   const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling = live && live !== lead.terminal && !RAW_ADDR.test(live) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
   return (tab.name === prog || !tab.named) && telling ? live : base;
@@ -124,7 +125,9 @@ export default class Tabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const allPanes = panes();
-    const termByAddr = new Map(terminals().map((x) => [x.address, x]));
+    const terms = terminals();
+    const termByAddr = new Map(terms.map((x) => [x.address, x]));
+    const waitingTabs = new Set([...waitingPanes(terms, allPanes).values()].map(p => p.tab));
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -164,6 +167,7 @@ export default class Tabs extends View {
     const foot = (side) => svg(`mods/rocinante-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
 
     const item = (c, i) => {
+      const status = waitingTabs.has(c.id) ? "blocked" : c.status;
       const lead = allPanes.find((p) => p.tab === c.id && p.program?.agent) ?? allPanes.find((p) => p.tab === c.id);
       const program = lead?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : label(c, lead, lead ? termByAddr.get(lead.terminal) : null);
@@ -186,8 +190,8 @@ export default class Tabs extends View {
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(170).truncate().child(name))
         .when(!squeeze && Boolean(c.zoomed), (el) => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
-        .when(!squeeze && c.status === "working", (el) => el.child(div().w(12).flex_none().text_size(13).text_color((c.active ? sheetInk : null) ?? t.working).frames(BRAILLE, 80)))
-        .when(!squeeze && (c.status === "blocked" || c.status === "done"), (el) => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        .when(!squeeze && status === "working", (el) => el.child(div().w(12).flex_none().text_size(13).text_color((c.active ? sheetInk : null) ?? t.working).frames(BRAILLE, 80)))
+        .when(status === "blocked" || (!squeeze && status === "done"), (el) => el.child(div().flex_none().size(6).rounded(3).bg(t[status])))
         .when(c.active && !squeeze, (el) => el.child(div().id(`close-${c.id}`).flex_none().text_color(closeInk ?? t.dim).hover((s) => s.text_color(ink))
           .accessibility_label("Close tab").tooltip("Close tab")
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));

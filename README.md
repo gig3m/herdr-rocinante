@@ -20,7 +20,10 @@ opens what your terminals mention in the file manager.
   parent agent in the sidebar (foldable per parent, with a default in
   Settings → Look); click one to peek it.
 - **Needs attention.** Only agents that are working, waiting on you, or
-  finished while you weren't looking. Empty means you're caught up.
+  finished while you weren't looking. Codex's “Action Required” title also
+  triggers “Needs you” until the title clears. A waiting background helper
+  gets its own card even when folded. Click the card to peek the helper.
+  Empty means you're caught up.
   `agent.next` / `agent.select` walk this list. Blocked agents show a live
   last-line preview with quick `↵` / `Esc` buttons, and the window title
   carries live counts (`[2! · 1⚙]`) for Hyprland/Omarchy.
